@@ -162,5 +162,29 @@ export function ordersService(db) {
       if (!ticket) throw notFound('Billet');
       return ticket;
     },
+
+    async cancel(id) {
+      return db.tx(async (tx) => {
+        const order = await tx.get('SELECT * FROM orders WHERE id = ?', [id]);
+        if (!order) throw notFound('Commande');
+
+        if (order.status === 'cancelled') {
+          const tickets = await tx.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [id]);
+          return { order, tickets };
+        }
+
+        const ts = now();
+        await tx.run('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', id]);
+        await tx.run('UPDATE tickets SET status = ? WHERE order_id = ?', ['cancelled', id]);
+        await tx.run(
+          'UPDATE events SET sold = sold - ?, updated_at = ? WHERE id = ?',
+          [order.quantity, ts, order.event_id],
+        );
+
+        const updated = await tx.get('SELECT * FROM orders WHERE id = ?', [id]);
+        const tickets = await tx.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [id]);
+        return { order: updated, tickets };
+      });
+    },
   };
 }

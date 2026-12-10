@@ -1,7 +1,7 @@
 // Routes des commandes et billets (TP en autonomie).
 import { Router } from 'express';
 import { validateBody } from '../middleware/validate.js';
-import { OrderCreate } from '../schemas.js';
+import { OrderCreate, OrderPatch } from '../schemas.js';
 import { toOrder, toTicket } from '../services/orders.js';
 
 export function ordersRouter(orders) {
@@ -16,6 +16,11 @@ export function ordersRouter(orders) {
 
   r.get('/orders/:id', async (req, res) => {
     const { order, tickets } = await orders.get(req.params.id);
+    res.json(toOrder(order, tickets));
+  });
+
+  r.patch('/orders/:id', validateBody(OrderPatch), async (req, res) => {
+    const { order, tickets } = await orders.cancel(req.params.id);
     res.json(toOrder(order, tickets));
   });
 
