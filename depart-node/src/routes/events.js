@@ -14,7 +14,12 @@ export function eventsRouter(events) {
 
   r.get('/:id', async (req, res) => {
     const ev = await events.get(req.params.id);
-    res.set('ETag', etagOf(ev)).json(toEvent(ev));
+    const etag = etagOf(ev);
+    res.set('ETag', etag);
+    if (req.get('If-None-Match') === etag) {
+      return res.status(304).end();
+    }
+    res.json(toEvent(ev));
   });
 
   // TODO (étape 2) : POST /v1/events → 201 + en-tête Location + corps de l'événement créé
