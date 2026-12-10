@@ -9,5 +9,8 @@ node_modules/
 *.sqlite-shm
 *.sqlite-wal
 
+S03_TP_Etudiant/
+plan_tp_s3.md
+
 .DS_Store
 Thumbs.db
