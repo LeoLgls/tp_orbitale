@@ -8,8 +8,10 @@ export function ordersRouter(orders) {
   const r = Router();
 
   r.post('/orders', validateBody(OrderCreate), async (req, res) => {
-    const { order, tickets } = await orders.create(req.body);
-    res.status(201).location(`/v1/orders/${order.id}`).json(toOrder(order, tickets));
+    const result = await orders.create(req.body, req.get('Idempotency-Key'));
+    res.set(result.headers);
+    if (result.replayed) res.set('Idempotent-Replayed', 'true');
+    res.status(result.status).json(result.body);
   });
 
   r.get('/orders/:id', async (req, res) => {
