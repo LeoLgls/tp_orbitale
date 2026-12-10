@@ -37,3 +37,9 @@ export const OrderCreate = z
     buyerEmail: z.string().trim().email(),
   })
   .strict();
+
+export const OrderPatch = z
+  .object({
+    status: z.literal('cancelled'),
+  })
+  .strict();

@@ -1,8 +1,31 @@
 // Couche service des commandes et billets (TP en autonomie).
-import { randomUUID, randomBytes } from 'node:crypto';
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
 import { Problem, notFound } from '../errors.js';
 
 const now = () => new Date().toISOString();
+
+const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,64}$/;
+
+export function validateIdempotencyKey(key) {
+  if (typeof key !== 'string' || !IDEMPOTENCY_KEY_RE.test(key)) {
+    throw new Problem(
+      400,
+      'invalid-idempotency-key',
+      'Clé d\'idempotence invalide',
+      'Idempotency-Key doit contenir entre 8 et 64 caractères alphanumériques (tirets et underscores autorisés)',
+    );
+  }
+}
+
+export function hashBody(body) {
+  const ordered = Object.keys(body)
+    .sort()
+    .reduce((acc, k) => {
+      acc[k] = body[k];
+      return acc;
+    }, {});
+  return createHash('sha256').update(JSON.stringify(ordered)).digest('hex');
+}
 
 // Code de billet lisible par une borne : ORB- suivi de 12 caractères hexadécimaux
 export const ticketCode = () => 'ORB-' + randomBytes(6).toString('hex').toUpperCase();
@@ -34,8 +57,36 @@ export function toOrder(o, tickets = []) {
 
 export function ordersService(db) {
   return {
-    async create({ eventId, quantity, buyerEmail }) {
+    async create({ eventId, quantity, buyerEmail }, idempotencyKey) {
+      if (idempotencyKey !== undefined) {
+        validateIdempotencyKey(idempotencyKey);
+      }
+
       return db.tx(async (tx) => {
+        const reqHash = idempotencyKey !== undefined ? hashBody({ eventId, quantity, buyerEmail }) : null;
+        if (idempotencyKey !== undefined) {
+          const prev = await tx.get(
+            'SELECT * FROM idempotency_keys WHERE idem_key = ? AND scope = ?',
+            [idempotencyKey, buyerEmail],
+          );
+          if (prev) {
+            if (prev.request_hash !== reqHash) {
+              throw new Problem(
+                422,
+                'idempotency-key-reused',
+                'Clé d\'idempotence déjà utilisée',
+                'Cette clé d\'idempotence a déjà été utilisée avec un autre corps de requête',
+              );
+            }
+            return {
+              replayed: true,
+              status: prev.status,
+              headers: JSON.parse(prev.headers),
+              body: JSON.parse(prev.body),
+            };
+          }
+        }
+
         const ev = await tx.get('SELECT * FROM events WHERE id = ?', [eventId]);
         if (!ev || ev.status !== 'published') {
           throw new Problem(
@@ -78,7 +129,18 @@ export function ordersService(db) {
 
         const order = await tx.get('SELECT * FROM orders WHERE id = ?', [orderId]);
         const tickets = await tx.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [orderId]);
-        return { order, tickets };
+        const body = toOrder(order, tickets);
+        const headers = { Location: `/v1/orders/${order.id}` };
+
+        if (idempotencyKey !== undefined) {
+          await tx.run(
+            `INSERT INTO idempotency_keys (idem_key, scope, request_hash, status, headers, body, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [idempotencyKey, buyerEmail, reqHash, 201, JSON.stringify(headers), JSON.stringify(body), ts],
+          );
+        }
+
+        return { replayed: false, status: 201, headers, body };
       });
     },
 
@@ -99,6 +161,30 @@ export function ordersService(db) {
       const ticket = await db.get('SELECT * FROM tickets WHERE id = ?', [id]);
       if (!ticket) throw notFound('Billet');
       return ticket;
+    },
+
+    async cancel(id) {
+      return db.tx(async (tx) => {
+        const order = await tx.get('SELECT * FROM orders WHERE id = ?', [id]);
+        if (!order) throw notFound('Commande');
+
+        if (order.status === 'cancelled') {
+          const tickets = await tx.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [id]);
+          return { order, tickets };
+        }
+
+        const ts = now();
+        await tx.run('UPDATE orders SET status = ? WHERE id = ?', ['cancelled', id]);
+        await tx.run('UPDATE tickets SET status = ? WHERE order_id = ?', ['cancelled', id]);
+        await tx.run(
+          'UPDATE events SET sold = sold - ?, updated_at = ? WHERE id = ?',
+          [order.quantity, ts, order.event_id],
+        );
+
+        const updated = await tx.get('SELECT * FROM orders WHERE id = ?', [id]);
+        const tickets = await tx.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [id]);
+        return { order: updated, tickets };
+      });
     },
   };
 }
