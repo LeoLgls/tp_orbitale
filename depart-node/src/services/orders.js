@@ -1,28 +1,104 @@
 // Couche service des commandes et billets (TP en autonomie).
 import { randomUUID, randomBytes } from 'node:crypto';
+import { Problem, notFound } from '../errors.js';
+
+const now = () => new Date().toISOString();
 
 // Code de billet lisible par une borne : ORB- suivi de 12 caractères hexadécimaux
 export const ticketCode = () => 'ORB-' + randomBytes(6).toString('hex').toUpperCase();
 
+export function toTicket(t) {
+  return {
+    id: t.id,
+    orderId: t.order_id,
+    eventId: t.event_id,
+    code: t.code,
+    status: t.status,
+    usedAt: t.used_at ?? null,
+  };
+}
+
+export function toOrder(o, tickets = []) {
+  return {
+    id: o.id,
+    eventId: o.event_id,
+    buyerEmail: o.buyer_email,
+    quantity: o.quantity,
+    total: o.total_cents,
+    currency: o.currency,
+    status: o.status,
+    tickets: tickets.map(toTicket),
+    createdAt: o.created_at,
+  };
+}
+
 export function ordersService(db) {
   return {
-    // TODO (étape 5) : créer une commande et ses billets DANS UNE TRANSACTION (db.tx).
-    //  1. l'événement doit exister et être publié, sinon 422
-    //  2. il doit rester assez de places, sinon 409 (attention aux commandes simultanées !)
-    //  3. insérer la commande (total = prix × quantité), puis un billet par place
     async create({ eventId, quantity, buyerEmail }) {
-      void randomUUID;
-      throw new Error('create : à implémenter');
+      return db.tx(async (tx) => {
+        const ev = await tx.get('SELECT * FROM events WHERE id = ?', [eventId]);
+        if (!ev || ev.status !== 'published') {
+          throw new Problem(
+            422,
+            'event-not-available',
+            'Événement indisponible',
+            "L'événement n'existe pas ou n'est pas publié",
+          );
+        }
+
+        const ts = now();
+        const reserved = await tx.run(
+          'UPDATE events SET sold = sold + ?, updated_at = ? WHERE id = ? AND sold + ? <= capacity',
+          [quantity, ts, eventId, quantity],
+        );
+        if (reserved.changes === 0) {
+          throw new Problem(
+            409,
+            'sold-out',
+            'Places insuffisantes',
+            'Il ne reste pas assez de places disponibles pour cet événement',
+          );
+        }
+
+        const orderId = randomUUID();
+        const totalCents = ev.price_cents * quantity;
+        await tx.run(
+          `INSERT INTO orders (id, event_id, buyer_email, quantity, total_cents, currency, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [orderId, eventId, buyerEmail, quantity, totalCents, ev.currency, 'confirmed', ts],
+        );
+
+        for (let i = 0; i < quantity; i++) {
+          await tx.run(
+            `INSERT INTO tickets (id, order_id, event_id, code, status)
+             VALUES (?, ?, ?, ?, ?)`,
+            [randomUUID(), orderId, eventId, ticketCode(), 'valid'],
+          );
+        }
+
+        const order = await tx.get('SELECT * FROM orders WHERE id = ?', [orderId]);
+        const tickets = await tx.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [orderId]);
+        return { order, tickets };
+      });
     },
 
-    // TODO (étape 6)
     async get(id) {
-      throw new Error('get : à implémenter');
+      const order = await db.get('SELECT * FROM orders WHERE id = ?', [id]);
+      if (!order) throw notFound('Commande');
+      const tickets = await db.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [id]);
+      return { order, tickets };
     },
 
-    // TODO (étape 6)
+    async listTickets(orderId) {
+      const order = await db.get('SELECT id FROM orders WHERE id = ?', [orderId]);
+      if (!order) throw notFound('Commande');
+      return db.all('SELECT * FROM tickets WHERE order_id = ? ORDER BY id', [orderId]);
+    },
+
     async getTicket(id) {
-      throw new Error('getTicket : à implémenter');
+      const ticket = await db.get('SELECT * FROM tickets WHERE id = ?', [id]);
+      if (!ticket) throw notFound('Billet');
+      return ticket;
     },
   };
 }
