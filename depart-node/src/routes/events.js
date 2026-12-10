@@ -2,7 +2,8 @@
 import { Router } from 'express';
 import { validateBody } from '../middleware/validate.js';
 import { EventCreate, EventPatch } from '../schemas.js';
-import { toEvent } from '../services/events.js';
+import { toEvent, etagOf } from '../services/events.js';
+import { Problem } from '../errors.js';
 
 export function eventsRouter(events) {
   const r = Router();
@@ -13,19 +14,29 @@ export function eventsRouter(events) {
   });
 
   r.get('/:id', async (req, res) => {
-    res.json(toEvent(await events.get(req.params.id)));
+    const ev = await events.get(req.params.id);
+    const etag = etagOf(ev);
+    res.set('ETag', etag);
+    if (req.get('If-None-Match') === etag) {
+      return res.status(304).end();
+    }
+    res.json(toEvent(ev));
   });
 
   // TODO (étape 2) : POST /v1/events → 201 + en-tête Location + corps de l'événement créé
   r.post('/', validateBody(EventCreate), async (req, res) => {
     const ev = await events.create(req.body);
-    res.status(201).location(`/v1/events/${ev.id}`).json(toEvent(ev));
+    res.status(201).location(`/v1/events/${ev.id}`).set('ETag', etagOf(ev)).json(toEvent(ev));
   });
 
   // TODO (étape 3) : PATCH /v1/events/:id → 200 + événement modifié
   r.patch('/:id', validateBody(EventPatch), async (req, res) => {
-    const ev = await events.update(req.params.id, req.body);
-    res.json(toEvent(ev));
+    const ifMatch = req.get('IF-Match');
+    if (!ifMatch) {
+      throw new Problem(428, 'precondition-required', 'Précondition requise', 'En-tête If-Match obligatoire');
+    }
+    const ev = await events.update(req.params.id, req.body, ifMatch);
+    res.set('ETag', etagOf(ev)).json(toEvent(ev));
   });
 
   // TODO (étape 4) : DELETE /v1/events/:id → 204 sans corps
