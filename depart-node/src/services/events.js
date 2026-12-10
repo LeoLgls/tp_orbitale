@@ -105,7 +105,17 @@ export function eventsService(db) {
 
     // TODO (étape 4) : suppression. Que faire si des billets ont été vendus ?
     async remove(id) {
-      throw new Error('remove : à implémenter');
+      const ev = await this.get(id);
+      const linked = await db.get('SELECT COUNT(*) AS count FROM orders WHERE event_id = ?', [id]);
+      if (ev.sold > 0 || linked.count > 0) {
+        throw new Problem(
+          409,
+          'event-has-sales',
+          'Suppression impossible',
+          'Cet événement a déjà des commandes ou des billets vendus. Utilise PATCH avec status="cancelled" pour l\'annuler.',
+        );
+      }
+      await db.run('DELETE FROM events WHERE id = ?', [id]);
     },
   };
 }
