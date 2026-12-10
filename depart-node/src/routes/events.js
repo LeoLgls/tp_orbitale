@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { validateBody } from '../middleware/validate.js';
 import { EventCreate, EventPatch } from '../schemas.js';
 import { toEvent, etagOf } from '../services/events.js';
+import { Problem } from '../errors.js';
 
 export function eventsRouter(events) {
   const r = Router();
@@ -30,7 +31,11 @@ export function eventsRouter(events) {
 
   // TODO (étape 3) : PATCH /v1/events/:id → 200 + événement modifié
   r.patch('/:id', validateBody(EventPatch), async (req, res) => {
-    const ev = await events.update(req.params.id, req.body);
+    const ifMatch = req.get('IF-Match');
+    if (!ifMatch) {
+      throw new Problem(428, 'precondition-required', 'Précondition requise', 'En-tête If-Match obligatoire');
+    }
+    const ev = await events.update(req.params.id, req.body, ifMatch);
     res.set('ETag', etagOf(ev)).json(toEvent(ev));
   });
 

@@ -78,8 +78,17 @@ export function eventsService(db) {
     },
 
     // TODO (étape 3) : modification partielle. Ne mets à jour que les champs reçus.
-    async update(id, patch) {
+    async update(id, patch, ifMatch) {
       const ev = await this.get(id);
+
+      if (ifMatch !== etagOf(ev)) {
+        throw new Problem(
+          412,
+          'precondition-failed',
+          'Version périmée',
+          'La ressource a été modifiée depuis ta dernière lecture. Recharge-la avant de réessayer.',
+        ).withHeader('ETag', etagOf(ev));
+      }
 
       if (patch.capacity !== undefined && patch.capacity < ev.sold) {
         throw new Problem(
@@ -99,9 +108,22 @@ export function eventsService(db) {
         }
       }
       sets.push('version = version + 1', 'updated_at = ?');
-      params.push(now(), id);
+      params.push(now(), id, ev.version);
 
-      await db.run(`UPDATE events SET ${sets.join(', ')} WHERE id = ?`, params);
+      const res = await db.run(
+        `UPDATE events SET ${sets.join(', ')} WHERE id = ? AND version = ?`,
+        params,
+      );
+      if (res.changes === 0) {
+        const current = await this.get(id);
+        throw new Problem(
+          412,
+          'precondition-failed',
+          'Version périmée',
+          'La ressource a été modifiée concurremment. Recharge-la avant de réessayer.',
+        ).withHeader('ETag', etagOf(current));
+      }
+
       return this.get(id);
     },
 
