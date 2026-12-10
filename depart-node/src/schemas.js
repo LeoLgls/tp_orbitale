@@ -21,7 +21,14 @@ export const EventCreate = z
 // TODO (étape 3) : schéma de modification partielle.
 // Indice : EventCreate.partial() rend tous les champs optionnels ; pense au statut « cancelled »
 // et refuse un corps vide.
-export const EventPatch = z.object({}).strict();
+export const EventPatch = EventCreate.partial()
+  .extend({
+    status: z.enum(['draft', 'published', 'cancelled']).optional(),
+  })
+  .strict()
+  .refine((obj) => Object.keys(obj).length > 0, {
+    message: 'Au moins un champ doit être fourni',
+  });
 
 export const OrderCreate = z
   .object({
