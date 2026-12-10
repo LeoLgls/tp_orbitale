@@ -22,6 +22,8 @@ export function toEvent(ev) {
   };
 }
 
+export const etagOf = (ev) => `"ev-${ev.id.slice(0, 8)}-v${ev.version}"`;
+
 const PATCH_COLUMNS = {
   title: 'title',
   description: 'description',
@@ -96,7 +98,7 @@ export function eventsService(db) {
           params.push(field === 'startsAt' ? new Date(patch[field]).toISOString() : patch[field]);
         }
       }
-      sets.push('updated_at = ?');
+      sets.push('version = version + 1', 'updated_at = ?');
       params.push(now(), id);
 
       await db.run(`UPDATE events SET ${sets.join(', ')} WHERE id = ?`, params);
