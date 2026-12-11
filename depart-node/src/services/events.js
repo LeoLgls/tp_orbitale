@@ -22,6 +22,26 @@ export function toEvent(ev) {
   };
 }
 
+export function toV2(ev) {
+  const { title, price, currency, ...rest } = toEvent(ev);
+  return { ...rest, name: title, price: { amount: price, currency } };
+}
+
+export function fromV2(input) {
+  const out = {};
+  if (input.name !== undefined) out.title = input.name;
+  if (input.description !== undefined) out.description = input.description;
+  if (input.venue !== undefined) out.venue = input.venue;
+  if (input.startsAt !== undefined) out.startsAt = input.startsAt;
+  if (input.capacity !== undefined) out.capacity = input.capacity;
+  if (input.price !== undefined) {
+    out.price = input.price.amount;
+    if (input.price.currency !== undefined) out.currency = input.price.currency;
+  }
+  if (input.status !== undefined) out.status = input.status;
+  return out;
+}
+
 export const etagOf = (ev) => `"ev-${ev.id.slice(0, 8)}-v${ev.version}"`;
 
 const PATCH_COLUMNS = {
@@ -67,13 +87,13 @@ export function eventsService(db) {
       }
 
       if (query.from) {
-        where.push('starts_at <= ?');
+        where.push('starts_at >= ?');
         params.push(new Date(query.from).toISOString());
       }
 
       if (query.to) {
-        where.push('starts_at >= ?');
-        params.push(new Date(query.from).toISOString());
+        where.push('starts_at <= ?');
+        params.push(new Date(query.to).toISOString());
       }
 
       if (query.q) {
