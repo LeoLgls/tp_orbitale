@@ -265,6 +265,58 @@
           "raw": "{ \"title\": \"x\", \"capacity\": -1 }"
         }
       }
+    },
+    {
+      "name": "8. Lire l'événement en v2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 et représentation v2 (name + price objet)', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.name).to.be.a('string');",
+              "  pm.expect(body).to.not.have.property('title');",
+              "  pm.expect(body.price).to.be.an('object');",
+              "  pm.expect(body.price.amount).to.eql(2000);",
+              "  pm.expect(body.price.currency).to.eql('EUR');",
+              "});",
+              "pm.test('la v2 ne porte pas Deprecation', () => {",
+              "  pm.expect(pm.response.headers.get('Deprecation')).to.be.undefined;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/v2/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "9. Vérifier la dépréciation de la v1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 et en-têtes Deprecation, Sunset et Link successor-version', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Deprecation')).to.eql('@1796947200');",
+              "  pm.expect(pm.response.headers.get('Sunset')).to.be.a('string').and.not.be.empty;",
+              "  pm.expect(pm.response.headers.get('Link')).to.include('rel=\"successor-version\"');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/v1/events?limit=1"
+      }
     }
   ]
 }
