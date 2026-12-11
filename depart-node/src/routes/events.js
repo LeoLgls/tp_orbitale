@@ -104,5 +104,11 @@ export function eventsRouter(events, version = 1) {
     res.status(204).end();
   });
 
+  const methodNotAllowed = (allow) => () => {
+    throw new Problem(405, 'method-not-allowed', 'Méthode non autorisée', `Méthodes autorisées : ${allow}`).withHeader('Allow', allow);
+  };
+  r.all('/', methodNotAllowed('GET, POST'));
+  r.all('/:id', methodNotAllowed('GET, PATCH, DELETE'));
+
   return r;
 }
