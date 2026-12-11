@@ -1,0 +1,10 @@
+$ docker run --rm -v "$PWD":/specs tufin/oasdiff breaking /specs/openapi-v1.0.yaml /specs/openapi.yaml
+
+No breaking changes to report, but the specs are different.
+Run 'oasdiff diff' to see structural differences.
+
+---
+Commentaire :
+Aucune rupture cassante n'est signalée par oasdiff entre openapi-v1.0.yaml et openapi.yaml, bien que le contrat ait évolué.
+Les changements cassants (renommage de title en name et transformation de price en objet { amount, currency }) ont été publiés dans de nouvelles routes /v2/events sans altérer /v1/events.
+Toutes les modifications apportées à la v1 sont uniquement des ajouts compatibles (paramètres de liste facultatifs, objet page en complément de data, support XML, marquage deprecated: true), ce qui garantit que les clients v1 existants continuent de fonctionner jusqu'à leur migration vers la v2.
