@@ -35,10 +35,48 @@ const PATCH_COLUMNS = {
   status: 'status',
 };
 
+function encodeCursor(startsAt, id) {
+  return Buffer.from(JSON.stringify({ s: startsAt, i: id })).toString('base64url');
+}
+
+function decodeCursor(cursor) {
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (typeof parsed?.s !== 'string' || typeof parsed?.i !== 'string' || !parsed.s || !parsed.i) {
+      throw new Error('invalid');
+    }
+    return { startsAt: parsed.s, id: parsed.i };
+  } catch {
+    throw new Problem(422, 'invalid-cursor', 'Curseur invalide', 'Le paramètre cursor est illisible ou mal formé');
+  }
+}
+
 export function eventsService(db) {
   return {
-    async list() {
-      return db.all('SELECT * FROM events ORDER BY starts_at, id LIMIT 100');
+    async list(query = {}) {
+      const limit = query.limit ?? 20;
+      const where = [];
+      const params = [];
+
+      if (query.cursor) {
+        const { startsAt, id } = decodeCursor(query.cursor);
+        where.push('(starts_at > ? OR (starts_at = ? AND id > ?))');
+        params.push(startsAt, startsAt, id);
+      }
+
+      const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+      params.push(limit + 1);
+      const rows = await db.all(
+        `SELECT * FROM events ${whereSql} ORDER BY starts_at ASC, id ASC LIMIT ?`,
+        params,
+      );
+
+      const hasMore = rows.length > limit;
+      const items = hasMore ? rows.slice(0, limit) : rows;
+      const last = items.at(-1);
+      const nextCursor = hasMore && last ? encodeCursor(last.starts_at, last.id) : null;
+
+      return { items, page: { limit, nextCursor } };
     },
 
     async get(id) {

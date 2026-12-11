@@ -9,8 +9,16 @@ export function eventsRouter(events) {
   const r = Router();
 
   r.get('/', validateQuery(EventsListQuery), async (req, res) => {
-    const rows = await events.list(req.validQuery);
-    res.json({ data: rows.map(toEvent) });
+    const { items, page } = await events.list(req.validQuery);
+    if (page.nextCursor) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(req.validQuery)) {
+        if (v !== undefined && k !== 'cursor') qs.set(k, String(v));
+      }
+      qs.set('cursor', page.nextCursor);
+      res.append('Link', `</v1/events?${qs.toString()}>; rel="next"`);
+    }
+    res.json({ data: items.map(toEvent), page });
   });
 
   r.get('/:id', async (req, res) => {
