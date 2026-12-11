@@ -54,7 +54,7 @@ export const EventsListQuery = z
 const PriceV2 = z
   .object({
     amount: z.number().int().min(0).max(1_000_000),
-    currency: z.enum(['EUR']).default('EUR'),
+    currency: z.enum(['EUR']),
   })
   .strict();
 

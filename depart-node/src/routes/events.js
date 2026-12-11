@@ -41,11 +41,16 @@ export function eventsRouter(events, version = 1) {
   const serialize = isV2 ? toV2 : toEvent;
   const deserialize = isV2 ? fromV2 : (input) => input;
 
+  const appendLink = (res, link) => {
+    const prev = res.get('Link');
+    res.set('Link', prev ? `${prev}, ${link}` : link);
+  };
+
   if (!isV2) {
     r.use((req, res, next) => {
       res.set('Deprecation', '@1796947200');
       res.set('Sunset', 'Wed, 30 Jun 2027 00:00:00 GMT');
-      res.append('Link', '</v2/events>; rel="successor-version"');
+      appendLink(res, '</v2/events>; rel="successor-version"');
       next();
     });
   }
@@ -58,7 +63,7 @@ export function eventsRouter(events, version = 1) {
         if (v !== undefined && k !== 'cursor') qs.set(k, String(v));
       }
       qs.set('cursor', page.nextCursor);
-      res.append('Link', `<${basePath}?${qs.toString()}>; rel="next"`);
+      appendLink(res, `<${basePath}?${qs.toString()}>; rel="next"`);
     }
     res.json({ data: items.map(serialize), page });
   });
@@ -103,6 +108,12 @@ export function eventsRouter(events, version = 1) {
     await events.remove(req.params.id);
     res.status(204).end();
   });
+
+  const methodNotAllowed = (allow) => () => {
+    throw new Problem(405, 'method-not-allowed', 'Méthode non autorisée', `Méthodes autorisées : ${allow}`).withHeader('Allow', allow);
+  };
+  r.all('/', methodNotAllowed('GET, POST'));
+  r.all('/:id', methodNotAllowed('GET, PATCH, DELETE'));
 
   return r;
 }

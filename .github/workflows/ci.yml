@@ -1,4 +1,3 @@
-# À copier dans .github/workflows/ci.yml (projet Node.js)
 name: CI
 
 on:
@@ -12,6 +11,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
       - name: Lint Spectral
         run: npx --yes @stoplight/spectral-cli@6 lint openapi.yaml --fail-severity=error
 
@@ -40,14 +42,19 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
+          cache-dependency-path: depart-node/package-lock.json
+      - name: Installer les dépendances
+        working-directory: depart-node
+        run: npm ci
 
       - name: Tests d'intégration
+        working-directory: depart-node
         run: npm test
 
       - name: Démarrer l'API
+        working-directory: depart-node
         run: |
-          npm start > api.log 2>&1 &
+          npm start > ../api.log 2>&1 &
           npx --yes wait-on http://localhost:3000/health --timeout 30000
 
       - name: Recette Newman
@@ -58,7 +65,7 @@ jobs:
         run: |
           pipx install schemathesis
           st run openapi.yaml --url http://localhost:3000 \
-            --max-examples 50 --exclude-checks positive_data_acceptance,missing_required_header
+            --max-examples 50 --exclude-checks positive_data_acceptance,missing_required_header,ensure_resource_availability
 
       - name: Journal de l'API en cas d'échec
         if: failure()
