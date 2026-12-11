@@ -1,8 +1,8 @@
-# Contrat OpenAPI 3.1 de l'API Orbitale (TP S2)
+# Contrat OpenAPI 3.1 de l'API Orbitale (v1 dépréciée + v2)
 openapi: 3.1.0
 info:
   title: API Orbitale
-  version: 1.0.0
+  version: 2.0.0
   summary: Billetterie d'événements
   description: |
     API REST de la plateforme Orbitale.
@@ -26,29 +26,35 @@ tags:
 paths:
   /v1/events:
     get:
+      deprecated: true
       tags: [Événements]
       operationId: listEvents
-      summary: Lister les événements
+      summary: Lister les événements (v1 dépréciée)
       parameters:
-        - name: status
-          in: query
-          required: false
-          description: Filtrer par statut d'événement
-          schema:
-            type: string
-            enum: [draft, published, cancelled]
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/FromDate'
+        - $ref: '#/components/parameters/ToDate'
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/SortOrder'
       responses:
         '200':
-          description: Liste des événements
+          description: Liste paginée des événements (v1)
+          headers:
+            Deprecation: { $ref: '#/components/headers/Deprecation' }
+            Sunset: { $ref: '#/components/headers/Sunset' }
+            Link: { $ref: '#/components/headers/Link' }
           content:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, page]
                 properties:
                   data:
                     type: array
                     items: { $ref: '#/components/schemas/Event' }
+                  page: { $ref: '#/components/schemas/PageInfo' }
               example:
                 data:
                   - id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
@@ -63,12 +69,16 @@ paths:
                     status: published
                     createdAt: '2026-11-20T10:00:00.000Z'
                     updatedAt: '2026-11-20T10:00:00.000Z'
+                page:
+                  limit: 20
+                  nextCursor: null
         '422': { $ref: '#/components/responses/Validation' }
 
     post:
+      deprecated: true
       tags: [Événements]
       operationId: createEvent
-      summary: Créer un événement
+      summary: Créer un événement (v1 dépréciée)
       requestBody:
         required: true
         content:
@@ -87,6 +97,10 @@ paths:
           description: Événement créé
           headers:
             Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+            Deprecation: { $ref: '#/components/headers/Deprecation' }
+            Sunset: { $ref: '#/components/headers/Sunset' }
+            Link: { $ref: '#/components/headers/Link' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
@@ -110,12 +124,18 @@ paths:
     parameters:
       - $ref: '#/components/parameters/EventId'
     get:
+      deprecated: true
       tags: [Événements]
       operationId: getEvent
-      summary: Lire un événement
+      summary: Lire un événement (v1 dépréciée)
       responses:
         '200':
           description: L'événement demandé
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+            Deprecation: { $ref: '#/components/headers/Deprecation' }
+            Sunset: { $ref: '#/components/headers/Sunset' }
+            Link: { $ref: '#/components/headers/Link' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
@@ -132,12 +152,20 @@ paths:
                 status: published
                 createdAt: '2026-11-20T10:00:00.000Z'
                 updatedAt: '2026-11-20T10:00:00.000Z'
+            application/xml:
+              schema: { type: string }
+        '304':
+          description: Non modifié (ETag identique)
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
 
     patch:
+      deprecated: true
       tags: [Événements]
       operationId: updateEvent
-      summary: Modifier partiellement un événement
+      summary: Modifier partiellement un événement (v1 dépréciée)
       requestBody:
         required: true
         content:
@@ -149,6 +177,11 @@ paths:
       responses:
         '200':
           description: Événement mis à jour
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+            Deprecation: { $ref: '#/components/headers/Deprecation' }
+            Sunset: { $ref: '#/components/headers/Sunset' }
+            Link: { $ref: '#/components/headers/Link' }
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Event' }
@@ -167,12 +200,180 @@ paths:
                 updatedAt: '2026-11-20T14:30:00.000Z'
         '400': { $ref: '#/components/responses/BadRequest' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
         '422': { $ref: '#/components/responses/Validation' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
+
+    delete:
+      deprecated: true
+      tags: [Événements]
+      operationId: deleteEvent
+      summary: Supprimer un événement (v1 dépréciée)
+      responses:
+        '204':
+          description: Événement supprimé
+          headers:
+            Deprecation: { $ref: '#/components/headers/Deprecation' }
+            Sunset: { $ref: '#/components/headers/Sunset' }
+            Link: { $ref: '#/components/headers/Link' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /v2/events:
+    get:
+      tags: [Événements]
+      operationId: listEventsV2
+      summary: Lister les événements (v2)
+      parameters:
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/FromDate'
+        - $ref: '#/components/parameters/ToDate'
+        - $ref: '#/components/parameters/SearchQuery'
+        - $ref: '#/components/parameters/SortOrder'
+      responses:
+        '200':
+          description: Liste paginée des événements (v2)
+          headers:
+            Link: { $ref: '#/components/headers/Link' }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: '#/components/schemas/EventV2' }
+                  page: { $ref: '#/components/schemas/PageInfo' }
+              example:
+                data:
+                  - id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+                    name: Nuit électro
+                    description: null
+                    venue: Le Zénith, Paris
+                    startsAt: '2027-03-19T20:00:00.000Z'
+                    capacity: 6000
+                    remaining: 5874
+                    price: { amount: 3900, currency: EUR }
+                    status: published
+                    createdAt: '2026-11-20T10:00:00.000Z'
+                    updatedAt: '2026-11-20T10:00:00.000Z'
+                page:
+                  limit: 20
+                  nextCursor: null
+        '422': { $ref: '#/components/responses/Validation' }
+
+    post:
+      tags: [Événements]
+      operationId: createEventV2
+      summary: Créer un événement (v2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventCreateV2' }
+            example:
+              name: Nuit électro
+              description: Soirée musiques électroniques au Zénith
+              venue: Le Zénith, Paris
+              startsAt: '2027-03-19T20:00:00.000Z'
+              capacity: 6000
+              price: { amount: 3900, currency: EUR }
+              status: published
+      responses:
+        '201':
+          description: Événement créé (v2)
+          headers:
+            Location: { $ref: '#/components/headers/Location' }
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventV2' }
+              example:
+                id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+                name: Nuit électro
+                description: Soirée musiques électroniques au Zénith
+                venue: Le Zénith, Paris
+                startsAt: '2027-03-19T20:00:00.000Z'
+                capacity: 6000
+                remaining: 6000
+                price: { amount: 3900, currency: EUR }
+                status: published
+                createdAt: '2026-11-20T10:00:00.000Z'
+                updatedAt: '2026-11-20T10:00:00.000Z'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '422': { $ref: '#/components/responses/Validation' }
+
+  /v2/events/{eventId}:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Événements]
+      operationId: getEventV2
+      summary: Lire un événement (v2)
+      responses:
+        '200':
+          description: L'événement demandé (v2)
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventV2' }
+              example:
+                id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+                name: Nuit électro
+                description: null
+                venue: Le Zénith, Paris
+                startsAt: '2027-03-19T20:00:00.000Z'
+                capacity: 6000
+                remaining: 5874
+                price: { amount: 3900, currency: EUR }
+                status: published
+                createdAt: '2026-11-20T10:00:00.000Z'
+                updatedAt: '2026-11-20T10:00:00.000Z'
+            application/xml:
+              schema: { type: string }
+        '304':
+          description: Non modifié (ETag identique)
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '406': { $ref: '#/components/responses/NotAcceptable' }
+
+    patch:
+      tags: [Événements]
+      operationId: updateEventV2
+      summary: Modifier partiellement un événement (v2)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EventPatchV2' }
+            example:
+              name: Nuit électro (édition spéciale)
+              price: { amount: 4200, currency: EUR }
+      responses:
+        '200':
+          description: Événement mis à jour (v2)
+          headers:
+            ETag: { $ref: '#/components/headers/ETag' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventV2' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '412': { $ref: '#/components/responses/PreconditionFailed' }
+        '422': { $ref: '#/components/responses/Validation' }
+        '428': { $ref: '#/components/responses/PreconditionRequired' }
 
     delete:
       tags: [Événements]
-      operationId: deleteEvent
-      summary: Supprimer un événement
+      operationId: deleteEventV2
+      summary: Supprimer un événement (v2)
       responses:
         '204':
           description: Événement supprimé
@@ -398,6 +599,48 @@ components:
       required: true
       description: Identifiant UUID du billet
       schema: { type: string, format: uuid }
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Nombre maximal d'éléments par page (1 à 100)
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: Curseur opaque de pagination (base64url)
+      schema: { type: string, maxLength: 200 }
+    StatusFilter:
+      name: status
+      in: query
+      required: false
+      description: Filtrer par statut d'événement
+      schema: { type: string, enum: [draft, published, cancelled] }
+    FromDate:
+      name: from
+      in: query
+      required: false
+      description: Date/heure minimale de début (ISO 8601 avec fuseau)
+      schema: { type: string, format: date-time }
+    ToDate:
+      name: to
+      in: query
+      required: false
+      description: Date/heure maximale de début (ISO 8601 avec fuseau)
+      schema: { type: string, format: date-time }
+    SearchQuery:
+      name: q
+      in: query
+      required: false
+      description: Recherche insensible à la casse dans le titre
+      schema: { type: string, minLength: 1, maxLength: 60 }
+    SortOrder:
+      name: sort
+      in: query
+      required: false
+      description: Ordre de tri (croissant ou décroissant sur startsAt)
+      schema: { type: string, enum: [startsAt, -startsAt], default: startsAt }
 
   responses:
     BadRequest:
@@ -410,8 +653,20 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    NotAcceptable:
+      description: Format demandé dans Accept non supporté
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
     Conflict:
       description: Conflit avec l'état actuel de la ressource (événement complet, billet déjà scanné ou annulé)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    PreconditionFailed:
+      description: L'ETag fourni dans If-Match est périmé
+      headers:
+        ETag: { $ref: '#/components/headers/ETag' }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -420,11 +675,28 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ValidationProblem' }
+    PreconditionRequired:
+      description: L'en-tête If-Match est obligatoire pour cette opération
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
 
   headers:
     Location:
       description: URI de la ressource créée
       schema: { type: string }
+    ETag:
+      description: Identifiant de version de la ressource
+      schema: { type: string, example: '"ev-6f1c2b8e-v1"' }
+    Link:
+      description: Liens hypermédias (pagination rel="next" ou rel="successor-version")
+      schema: { type: string }
+    Deprecation:
+      description: Date de dépréciation de la version (RFC 9745)
+      schema: { type: string, example: '@1796947200' }
+    Sunset:
+      description: Date prévue de retrait de la version (RFC 8594)
+      schema: { type: string, example: 'Wed, 30 Jun 2027 00:00:00 GMT' }
 
   schemas:
     Problem:
@@ -495,6 +767,63 @@ components:
         startsAt: { type: string, format: date-time }
         capacity: { type: integer, minimum: 1, maximum: 100000 }
         price: { type: integer, minimum: 0, description: Prix en centimes (3900 = 39,00 €) }
+        status: { type: string, enum: [draft, published, cancelled] }
+
+    PageInfo:
+      type: object
+      required: [limit, nextCursor]
+      properties:
+        limit: { type: integer, minimum: 1, maximum: 100 }
+        nextCursor: { type: [string, 'null'] }
+
+    Money:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, minimum: 0, description: Montant en centimes }
+        currency: { type: string, enum: [EUR] }
+
+    EventV2:
+      type: object
+      required: [id, name, venue, startsAt, capacity, remaining, price, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        name: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        remaining: { type: integer, readOnly: true, description: Places encore disponibles }
+        price: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [draft, published, cancelled] }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+
+    EventCreateV2:
+      type: object
+      additionalProperties: false
+      required: [name, venue, startsAt, capacity, price]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { $ref: '#/components/schemas/Money' }
+        status: { type: string, enum: [draft, published], default: draft }
+
+    EventPatchV2:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, 'null'], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { $ref: '#/components/schemas/Money' }
         status: { type: string, enum: [draft, published, cancelled] }
 
     Ticket:
