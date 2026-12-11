@@ -1,16 +1,24 @@
 // Couche routes : traduit HTTP <-> appels de service. Aucune règle métier ici.
 import { Router } from 'express';
-import { validateBody } from '../middleware/validate.js';
-import { EventCreate, EventPatch } from '../schemas.js';
+import { validateBody, validateQuery } from '../middleware/validate.js';
+import { EventCreate, EventPatch, EventsListQuery } from '../schemas.js';
 import { toEvent, etagOf } from '../services/events.js';
 import { Problem } from '../errors.js';
 
 export function eventsRouter(events) {
   const r = Router();
 
-  r.get('/', async (req, res) => {
-    const rows = await events.list();
-    res.json({ data: rows.map(toEvent) });
+  r.get('/', validateQuery(EventsListQuery), async (req, res) => {
+    const { items, page } = await events.list(req.validQuery);
+    if (page.nextCursor) {
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(req.validQuery)) {
+        if (v !== undefined && k !== 'cursor') qs.set(k, String(v));
+      }
+      qs.set('cursor', page.nextCursor);
+      res.append('Link', `</v1/events?${qs.toString()}>; rel="next"`);
+    }
+    res.json({ data: items.map(toEvent), page });
   });
 
   r.get('/:id', async (req, res) => {
