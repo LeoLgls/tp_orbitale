@@ -55,19 +55,43 @@ export function eventsService(db) {
   return {
     async list(query = {}) {
       const limit = query.limit ?? 20;
+      const desc = query.sort === '-startsAt';
+      const op = desc ? '<' : '>';
+      const dir = desc ? 'DESC' : 'ASC';
       const where = [];
       const params = [];
 
+      if (query.status) {
+        where.push('status = ?');
+        params.push(query.status);
+      }
+
+      if (query.from) {
+        where.push('starts_at <= ?');
+        params.push(new Date(query.from).toISOString());
+      }
+
+      if (query.to) {
+        where.push('starts_at >= ?');
+        params.push(new Date(query.from).toISOString());
+      }
+
+      if (query.q) {
+        const escaped = query.q.replace(/[\\%_]/g, '\\$&');
+        where.push("LOWER(title) LIKE LOWER(?) ESCAPE '\\'");
+        params.push(`%${escaped}%`);
+      }
+
       if (query.cursor) {
         const { startsAt, id } = decodeCursor(query.cursor);
-        where.push('(starts_at > ? OR (starts_at = ? AND id > ?))');
+        where.push(`(starts_at ${op} ? OR (starts_at = ? AND id ${op} ?))`);
         params.push(startsAt, startsAt, id);
       }
 
       const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
       params.push(limit + 1);
       const rows = await db.all(
-        `SELECT * FROM events ${whereSql} ORDER BY starts_at ASC, id ASC LIMIT ?`,
+        `SELECT * FROM events ${whereSql} ORDER BY starts_at ${dir}, id ${dir} LIMIT ?`,
         params,
       );
 
