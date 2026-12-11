@@ -10,15 +10,15 @@ import { ordersRouter } from './routes/orders.js';
 export function createApp(db) {
   const app = express();
   app.disable('x-powered-by');
-
-  app.disable('x-powered-by');
   app.set('etag', false);
 
   app.use(requireJson); // 415 si le corps n'est pas annoncé en JSON
   app.use(express.json({ limit: '100kb' })); // 400 si le JSON est mal formé (voir errors.js)
 
   app.get('/health', (req, res) => res.json({ status: 'ok' }));
-  app.use('/v1/events', eventsRouter(eventsService(db)));
+  const events = eventsService(db);
+  app.use('/v1/events', eventsRouter(events, 1));
+  app.use('/v2/events', eventsRouter(events, 2));
   app.use('/v1', ordersRouter(ordersService(db)));
 
   // Toute route inconnue → 404 au format Problem Details
